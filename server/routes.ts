@@ -71,66 +71,63 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Process audio from recording (base64 blob)
-  app.post("/api/presentations/process-recording", async (req, res) => {
+  // Process audio from recording (FormData with file)
+  app.post("/api/presentations/process-recording", upload.single('audio'), async (req: Request & { file?: Express.Multer.File }, res) => {
+    if (!req.file) {
+      return res.status(400).json({ error: "No audio file provided" });
+    }
+
+    const { title } = req.body;
+    let tempFilePath: string = "";
+    
     try {
-      const { audioData, fileName } = req.body;
-      
-      if (!audioData) {
-        return res.status(400).json({ error: "No audio data provided" });
-      }
-
-      // Convert base64 to buffer
-      const audioBuffer = Buffer.from(audioData.split(',')[1], 'base64');
-      
       // Save audio file temporarily
-      const tempFilePath = await saveAudioFile(audioBuffer, fileName || 'recording.wav');
+      tempFilePath = await saveAudioFile(req.file.buffer, req.file.originalname);
       
-      try {
-        // Transcribe audio
-        const transcriptionResult = await transcribeAudio(tempFilePath);
-        
-        // Validate duration
-        validateAudioDuration(transcriptionResult.duration);
-        
-        // Generate slides
-        const slides = await generatePresentationSlides(transcriptionResult.text);
-        
-        // Calculate stats
-        const wordCount = transcriptionResult.text.split(/\s+/).length;
-        
-        // Create presentation record
-        const presentation = await storage.createPresentation({
-          title: "Presentation from Recording",
-          audioFileName: fileName || 'recording.wav',
-          transcription: transcriptionResult.text,
-          slides,
+      // Transcribe audio
+      const transcriptionResult = await transcribeAudio(tempFilePath);
+      
+      // Validate duration
+      validateAudioDuration(transcriptionResult.duration);
+      
+      // Generate slides
+      const slides = await generatePresentationSlides(transcriptionResult.text);
+      
+      // Calculate stats
+      const wordCount = transcriptionResult.text.split(/\s+/).length;
+      
+      // Create presentation record
+      const presentation = await storage.createPresentation({
+        title: title || "Presentation from Recording",
+        audioFileName: req.file.originalname,
+        transcription: transcriptionResult.text,
+        slides,
+        duration: Math.floor(transcriptionResult.duration),
+        wordCount,
+        processingTime: 45
+      });
+
+      res.json({
+        presentationId: presentation.id,
+        transcription: transcriptionResult.text,
+        slides,
+        stats: {
           duration: Math.floor(transcriptionResult.duration),
-          wordCount,
+          words: wordCount,
+          slides: slides.length,
           processingTime: 45
-        });
-
-        res.json({
-          presentationId: presentation.id,
-          transcription: transcriptionResult.text,
-          slides,
-          stats: {
-            duration: Math.floor(transcriptionResult.duration),
-            words: wordCount,
-            slides: slides.length,
-            processingTime: 45
-          }
-        });
-
-      } finally {
-        await cleanupAudioFile(tempFilePath);
-      }
+        }
+      });
 
     } catch (error) {
       console.error("Error processing recording:", error);
       res.status(500).json({ 
         error: error instanceof Error ? error.message : "Failed to process audio recording" 
       });
+    } finally {
+      if (tempFilePath) {
+        await cleanupAudioFile(tempFilePath);
+      }
     }
   });
 

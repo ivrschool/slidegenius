@@ -104,11 +104,30 @@ export function useAudioProcessing() {
 
       const transcriptionInterval = simulateProgress('transcription');
 
-      const response = await apiRequest(
-        'POST',
-        '/api/presentations/process-recording',
-        { audioData, fileName }
-      );
+      // Convert base64 to blob for more efficient transmission
+      const base64Data = audioData.split(',')[1];
+      const byteCharacters = atob(base64Data);
+      const byteNumbers = new Array(byteCharacters.length);
+      for (let i = 0; i < byteCharacters.length; i++) {
+        byteNumbers[i] = byteCharacters.charCodeAt(i);
+      }
+      const byteArray = new Uint8Array(byteNumbers);
+      const blob = new Blob([byteArray], { type: 'audio/webm' });
+      
+      // Use FormData for efficient binary upload
+      const formData = new FormData();
+      formData.append('audio', blob, fileName);
+      formData.append('title', `Voice Recording - ${new Date().toLocaleDateString()}`);
+
+      const response = await fetch('/api/presentations/process-recording', {
+        method: 'POST',
+        body: formData,
+      });
+
+      if (!response.ok) {
+        const errorText = await response.text();
+        throw new Error(`${response.status}: ${errorText}`);
+      }
 
       clearInterval(transcriptionInterval);
 
