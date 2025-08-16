@@ -15,13 +15,22 @@ export const upload = multer({
       'audio/wav', 
       'audio/mp4', 
       'audio/m4a',
+      'audio/x-m4a',
       'audio/webm',
       'audio/ogg'
     ];
     if (allowedTypes.includes(file.mimetype)) {
       cb(null, true);
     } else {
-      cb(new Error('Invalid file type. Only MP3, WAV, M4A, WebM, and OGG files are allowed.'));
+      // Also check file extension as fallback
+      const allowedExtensions = ['.mp3', '.wav', '.mp4', '.m4a', '.webm', '.ogg'];
+      const fileExtension = file.originalname.toLowerCase().substring(file.originalname.lastIndexOf('.'));
+      
+      if (allowedExtensions.includes(fileExtension)) {
+        cb(null, true);
+      } else {
+        cb(new Error('Invalid file type. Only MP3, WAV, M4A, MP4, WebM, and OGG files are allowed.'));
+      }
     }
   },
   limits: {

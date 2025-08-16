@@ -1,11 +1,24 @@
 export function validateAudioFile(file: File): { isValid: boolean; error?: string } {
-  const allowedTypes = ['audio/mpeg', 'audio/wav', 'audio/mp4', 'audio/m4a'];
+  const allowedTypes = [
+    'audio/mpeg', 
+    'audio/wav', 
+    'audio/mp4', 
+    'audio/m4a',
+    'audio/webm',
+    'audio/ogg',
+    'audio/x-m4a' // Additional MIME type for M4A files
+  ];
+  const allowedExtensions = ['.mp3', '.wav', '.mp4', '.m4a', '.webm', '.ogg'];
   const maxSize = 10 * 1024 * 1024; // 10MB
 
-  if (!allowedTypes.includes(file.type)) {
+  // Check both MIME type and file extension for better compatibility
+  const fileExtension = file.name.toLowerCase().substring(file.name.lastIndexOf('.'));
+  const isValidType = allowedTypes.includes(file.type) || allowedExtensions.includes(fileExtension);
+
+  if (!isValidType) {
     return {
       isValid: false,
-      error: 'Invalid file type. Only MP3, WAV, and M4A files are supported.'
+      error: 'Invalid file type. Only MP3, WAV, M4A, MP4, WebM, and OGG files are supported.'
     };
   }
 
