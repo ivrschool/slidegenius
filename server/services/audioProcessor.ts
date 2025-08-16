@@ -10,11 +10,18 @@ const unlink = promisify(fs.unlink);
 export const upload = multer({
   storage: multer.memoryStorage(),
   fileFilter: (req, file, cb) => {
-    const allowedTypes = ['audio/mpeg', 'audio/wav', 'audio/mp4', 'audio/m4a'];
+    const allowedTypes = [
+      'audio/mpeg', 
+      'audio/wav', 
+      'audio/mp4', 
+      'audio/m4a',
+      'audio/webm',
+      'audio/ogg'
+    ];
     if (allowedTypes.includes(file.mimetype)) {
       cb(null, true);
     } else {
-      cb(new Error('Invalid file type. Only MP3, WAV, and M4A files are allowed.'));
+      cb(new Error('Invalid file type. Only MP3, WAV, M4A, WebM, and OGG files are allowed.'));
     }
   },
   limits: {

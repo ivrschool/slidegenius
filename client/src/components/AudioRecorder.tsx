@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { useToast } from "@/hooks/use-toast";
+import { AudioRecorderUtil, createFileFromBlob } from "@/lib/audioUtils";
 
 interface AudioRecorderProps {
   onRecordingProcessed: (result: any) => void;
@@ -19,8 +20,7 @@ export default function AudioRecorder({ onRecordingProcessed, processRecording, 
   const [isProcessing, setIsProcessing] = useState(false);
   const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
   
-  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
-  const audioChunksRef = useRef<Blob[]>([]);
+  const audioRecorderRef = useRef<AudioRecorderUtil | null>(null);
   const timerRef = useRef<NodeJS.Timeout | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const { toast } = useToast();
@@ -57,43 +57,22 @@ export default function AudioRecorder({ onRecordingProcessed, processRecording, 
 
   const startRecording = async () => {
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      audioRecorderRef.current = new AudioRecorderUtil();
+      await audioRecorderRef.current.startRecording();
       
-      mediaRecorderRef.current = new MediaRecorder(stream);
-      audioChunksRef.current = [];
-
-      mediaRecorderRef.current.ondataavailable = (event) => {
-        if (event.data.size > 0) {
-          audioChunksRef.current.push(event.data);
-        }
-      };
-
-      mediaRecorderRef.current.onstop = () => {
-        const audioBlob = new Blob(audioChunksRef.current, { type: 'audio/wav' });
-        setAudioBlob(audioBlob);
-        setHasRecording(true);
-
-        // Create audio URL for playback
-        const audioUrl = URL.createObjectURL(audioBlob);
-        if (audioRef.current) {
-          audioRef.current.src = audioUrl;
-        }
-
-        // Stop all tracks
-        stream.getTracks().forEach(track => track.stop());
-      };
-
-      mediaRecorderRef.current.start();
       setIsRecording(true);
       setRecordingTime(0);
+      setHasRecording(false);
+      setAudioBlob(null);
       startTimer();
-
+      
       toast({
         title: "Recording started",
         description: "Speak clearly into your microphone"
       });
-
+      
     } catch (error) {
+      console.error("Error starting recording:", error);
       toast({
         title: "Recording failed",
         description: "Could not access microphone. Please check permissions.",
@@ -102,23 +81,46 @@ export default function AudioRecorder({ onRecordingProcessed, processRecording, 
     }
   };
 
-  const stopRecording = () => {
-    if (mediaRecorderRef.current && isRecording) {
-      mediaRecorderRef.current.stop();
-      setIsRecording(false);
-      setIsPaused(false);
-      stopTimer();
+  const stopRecording = async () => {
+    if (audioRecorderRef.current && isRecording) {
+      try {
+        const audioBlob = await audioRecorderRef.current.stopRecording();
+        setAudioBlob(audioBlob);
+        setHasRecording(true);
+        setIsRecording(false);
+        setIsPaused(false);
+        stopTimer();
+
+        // Create audio URL for playback
+        const audioUrl = URL.createObjectURL(audioBlob);
+        if (audioRef.current) {
+          audioRef.current.src = audioUrl;
+        }
+
+        toast({
+          title: "Recording completed",
+          description: `Recorded ${Math.floor(recordingTime / 60)}:${(recordingTime % 60).toString().padStart(2, '0')}`
+        });
+
+      } catch (error) {
+        console.error("Error stopping recording:", error);
+        toast({
+          title: "Recording failed",
+          description: "Failed to stop recording properly",
+          variant: "destructive"
+        });
+      }
     }
   };
 
   const pauseRecording = () => {
-    if (mediaRecorderRef.current && isRecording) {
+    if (audioRecorderRef.current && isRecording) {
       if (isPaused) {
-        mediaRecorderRef.current.resume();
+        audioRecorderRef.current.resumeRecording();
         startTimer();
         setIsPaused(false);
       } else {
-        mediaRecorderRef.current.pause();
+        audioRecorderRef.current.pauseRecording();
         stopTimer();
         setIsPaused(true);
       }
@@ -139,11 +141,25 @@ export default function AudioRecorder({ onRecordingProcessed, processRecording, 
 
     setIsProcessing(true);
     try {
-      // Convert blob to base64
+      // Create a File object from the blob with proper extension based on MIME type
+      let fileName = `recording_${Date.now()}`;
+      if (audioBlob.type.includes('webm')) {
+        fileName += '.webm';
+      } else if (audioBlob.type.includes('mp4')) {
+        fileName += '.mp4';
+      } else if (audioBlob.type.includes('wav')) {
+        fileName += '.wav';
+      } else {
+        fileName += '.webm'; // Default fallback
+      }
+      
+      const audioFile = createFileFromBlob(audioBlob, fileName);
+      
+      // Convert to base64 for transmission
       const reader = new FileReader();
       reader.onloadend = async () => {
         const base64Data = reader.result as string;
-        const result = await processRecording(base64Data, `recording_${Date.now()}.wav`);
+        const result = await processRecording(base64Data, fileName);
         onRecordingProcessed(result);
         toast({
           title: "Success",
@@ -151,7 +167,7 @@ export default function AudioRecorder({ onRecordingProcessed, processRecording, 
         });
         resetRecording();
       };
-      reader.readAsDataURL(audioBlob);
+      reader.readAsDataURL(audioFile);
     } catch (error) {
       toast({
         title: "Processing failed",

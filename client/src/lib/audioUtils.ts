@@ -75,8 +75,18 @@ export class AudioRecorderUtil {
         } 
       });
       
+      // Use the best available format for recording
+      let mimeType = 'audio/webm;codecs=opus';
+      if (MediaRecorder.isTypeSupported('audio/mp4')) {
+        mimeType = 'audio/mp4';
+      } else if (MediaRecorder.isTypeSupported('audio/webm')) {
+        mimeType = 'audio/webm';
+      } else if (MediaRecorder.isTypeSupported('audio/wav')) {
+        mimeType = 'audio/wav';
+      }
+      
       this.mediaRecorder = new MediaRecorder(this.stream, {
-        mimeType: 'audio/webm;codecs=opus'
+        mimeType: mimeType
       });
       
       this.audioChunks = [];
@@ -101,7 +111,9 @@ export class AudioRecorderUtil {
       }
 
       this.mediaRecorder.onstop = () => {
-        const audioBlob = new Blob(this.audioChunks, { type: 'audio/wav' });
+        // Create blob with correct MIME type based on what was recorded
+        const mimeType = this.mediaRecorder?.mimeType || 'audio/webm';
+        const audioBlob = new Blob(this.audioChunks, { type: mimeType });
         this.cleanup();
         resolve(audioBlob);
       };
@@ -134,4 +146,27 @@ export class AudioRecorderUtil {
   getRecordingState(): string {
     return this.mediaRecorder?.state || 'inactive';
   }
+}
+
+// Convert audio blob to base64 string for transmission
+export async function convertBlobToBase64(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = reader.result as string;
+      // Remove the data URL prefix (e.g., "data:audio/webm;base64,")
+      const base64 = result.split(',')[1];
+      resolve(base64);
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(blob);
+  });
+}
+
+// Create a File object from a Blob for upload
+export function createFileFromBlob(blob: Blob, filename: string): File {
+  return new File([blob], filename, { 
+    type: blob.type || 'audio/webm',
+    lastModified: Date.now()
+  });
 }
