@@ -40,6 +40,10 @@ Preferred communication style: Simple, everyday language.
 - **Export Capabilities**: HTML and PDF generation with customizable options
 - **Progress Tracking**: Real-time processing status updates during transcription and generation
 
+## Documentation
+- **README.md**: Comprehensive project documentation with setup, usage, and API details
+- **License**: Educational use only under ivrschool.ai terms
+
 # External Dependencies
 
 ## AI Services
